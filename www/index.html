@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kun tartibi va maqsadlar</title>
+<meta name="claude:search" content="Kundalik reja dasturi: kun tartibi (vaqt va ish) va maqsadlarni yozib, har birini bajarildi ✓ yoki bajarilmadi ✗ deb belgilash mumkin. Kunlar bo‘yicha o‘tish, natija foizi ko‘rsatiladi. Daily planner, habit tracker, to-do list.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F4F6FB;--card:#fff;--ink:#1E2A5A;--mut:#6B7280;--line:#DDE2EE;--ok:#2E8B57;--no:#C0392B;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10142A;--card:#1A2040;--ink:#E6E9F5;--mut:#9AA3BD;--line:#2C3560;--ok:#4CC38A;--no:#F06A5B;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10142A;--card:#1A2040;--ink:#E6E9F5;--mut:#9AA3BD;--line:#2C3560;--ok:#4CC38A;--no:#F06A5B;color-scheme:dark}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Manrope,system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:1.6rem;font-weight:800;margin:0}
+.date{color:var(--mut);font-size:.95rem}
+.nav button{font-size:1.2rem;width:40px;height:40px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:16px 0 4px;display:flex}
+.bar i{display:block;height:100%}
+.stat{color:var(--mut);font-size:.9rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:18px}
+h2{font-size:1.1rem;margin:0 0 10px}
+.add{display:flex;gap:8px;margin-bottom:10px}
+input{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0}
+.add input[type=text]{flex:1}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+li .t{flex:1}
+li .tm{color:var(--mut);font-variant-numeric:tabular-nums;min-width:48px}
+li.ok .t{color:var(--ok)}
+li.no .t{color:var(--no);text-decoration:line-through}
+.st{width:38px;height:38px;font-size:1.1rem;font-weight:800}
+.st.y.on{background:var(--ok);color:#fff;border-color:var(--ok)}
+.st.n.on{background:var(--no);color:#fff;border-color:var(--no)}
+.del{border:none;background:none;color:var(--mut);font-size:1.1rem}
+.empty{color:var(--mut);font-size:.9rem}
+.copy{margin-top:10px;font-size:.85rem;padding:6px 10px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Kun tartibi</h1><div class="date" id="date"></div></div>
+  <div class="nav"><button id="prev" aria-label="Oldingi kun">‹</button> <button id="today">Bugun</button> <button id="next" aria-label="Keyingi kun">›</button></div>
+</header>
+<div class="bar"><i id="bOk" style="background:var(--ok)"></i><i id="bNo" style="background:var(--no)"></i></div>
+<div class="stat" id="stat"></div>
+
+<section>
+  <h2>Kun tartibi</h2>
+  <div class="add"><input type="time" id="sTime"><input type="text" id="sText" placeholder="Nima qilasiz?"><button id="sAdd">Qo‘shish</button></div>
+  <ul id="sList"></ul>
+  <button class="copy" id="copy">Kechagi tartibni nusxalash</button>
+</section>
+
+<section>
+  <h2>Maqsadlar</h2>
+  <div class="add"><input type="text" id="gText" placeholder="Bugungi maqsad"><button id="gAdd">Qo‘shish</button></div>
+  <ul id="gList"></ul>
+</section>
+</main>
+<script>
+const months=["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"];
+const days=["Yakshanba","Dushanba","Seshanba","Chorshanba","Payshanba","Juma","Shanba"];
+let cur=new Date();cur.setHours(0,0,0,0);
+const key=d=>"kt-"+d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+function load(d){try{return JSON.parse(localStorage.getItem(key(d)))||{s:[],g:[]}}catch(e){return{s:[],g:[]}}}
+function save(){try{localStorage.setItem(key(cur),JSON.stringify(data))}catch(e){}sched()}
+const LN=(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications)||null;
+async function sched(){
+ if(!LN)return;
+ try{
+  const p=await LN.getPending();
+  if(p.notifications.length)await LN.cancel({notifications:p.notifications.map(n=>({id:n.id}))});
+  const now=Date.now(),list=[];let id=1;
+  for(let i=0;i<localStorage.length;i++){
+   const m=/^kt-(\d+)-(\d+)-(\d+)$/.exec(localStorage.key(i)||"");if(!m)continue;
+   let d;try{d=JSON.parse(localStorage.getItem(localStorage.key(i)))}catch(e){continue}
+   (d.s||[]).forEach(it=>{
+    if(!it.time||it.st)return;
+    const [h,mi]=it.time.split(":").map(Number);
+    const at=new Date(+m[1],+m[2]-1,+m[3],h,mi-2,0);
+    if(at.getTime()<=now)return;
+    list.push({id:id++,title:"2 daqiqadan keyin: "+it.time,body:it.text,channelId:"reja",schedule:{at,allowWhileIdle:true}});
+   });
+  }
+  if(list.length)await LN.schedule({notifications:list});
+ }catch(e){}
+}
+(async()=>{if(!LN)return;try{await LN.requestPermissions();await LN.createChannel({id:"reja",name:"Eslatmalar",importance:5,vibration:true});sched()}catch(e){}})();
+let data=load(cur);
+const $=id=>document.getElementById(id);
+function item(it,list,i,timed){
+  const li=document.createElement("li");li.className=it.st||"";
+  li.innerHTML=(timed?`<span class="tm">${it.time||"—"}</span>`:"")+`<span class="t"></span>
+  <button class="st y ${it.st==="ok"?"on":""}" aria-label="Bajarildi">✓</button>
+  <button class="st n ${it.st==="no"?"on":""}" aria-label="Bajarilmadi">✗</button>
+  <button class="del" aria-label="O‘chirish">🗑</button>`;
+  li.querySelector(".t").textContent=it.text;
+  const [y,n,del]=li.querySelectorAll("button");
+  y.onclick=()=>{it.st=it.st==="ok"?"":"ok";save();render()};
+  n.onclick=()=>{it.st=it.st==="no"?"":"no";save();render()};
+  del.onclick=()=>{list.splice(i,1);save();render()};
+  return li;
+}
+function fill(ul,list,timed,emptyTxt){
+  ul.innerHTML="";
+  if(!list.length){ul.innerHTML=`<li class="empty">${emptyTxt}</li>`;return}
+  list.forEach((it,i)=>ul.appendChild(item(it,list,i,timed)));
+}
+function render(){
+  $("date").textContent=`${days[cur.getDay()]}, ${cur.getDate()}-${months[cur.getMonth()]} ${cur.getFullYear()}`;
+  data.s.sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
+  fill($("sList"),data.s,true,"Hali reja yo‘q. Yuqoridan vaqt va ishni qo‘shing.");
+  fill($("gList"),data.g,false,"Hali maqsad yo‘q.");
+  const all=[...data.s,...data.g],t=all.length,ok=all.filter(x=>x.st==="ok").length,no=all.filter(x=>x.st==="no").length;
+  $("bOk").style.width=t?ok/t*100+"%":"0";$("bNo").style.width=t?no/t*100+"%":"0";
+  $("stat").textContent=t?`✓ ${ok}  ·  ✗ ${no}  ·  belgilanmagan ${t-ok-no}  —  ${Math.round(ok/t*100)}% bajarildi`:"Bugun uchun hali hech narsa qo‘shilmagan";
+}
+function go(n){cur.setDate(cur.getDate()+n);data=load(cur);render()}
+$("prev").onclick=()=>go(-1);$("next").onclick=()=>go(1);
+$("today").onclick=()=>{cur=new Date();cur.setHours(0,0,0,0);data=load(cur);render()};
+function addS(){const t=$("sText").value.trim();if(!t)return;data.s.push({time:$("sTime").value,text:t,st:""});$("sText").value="";$("sTime").value="";save();render()}
+function addG(){const t=$("gText").value.trim();if(!t)return;data.g.push({text:t,st:""});$("gText").value="";save();render()}
+$("sAdd").onclick=addS;$("gAdd").onclick=addG;
+$("sText").onkeydown=e=>{if(e.key==="Enter")addS()};$("gText").onkeydown=e=>{if(e.key==="Enter")addG()};
+$("copy").onclick=()=>{const y=new Date(cur);y.setDate(y.getDate()-1);const p=load(y);
+  if(!p.s.length)return;p.s.forEach(x=>data.s.push({time:x.time,text:x.text,st:""}));save();render()};
+render();
+</script>
+</body>
+</html>
